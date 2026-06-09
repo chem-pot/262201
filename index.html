@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>화학 평형 시뮬레이션</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Malgun Gothic', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 30px 20px;
+            color: white;
+        }
+
+        h1 {
+            font-size: 1.8em;
+            margin-bottom: 10px;
+            text-align: center;
+            color: #e0e0ff;
+            text-shadow: 0 0 10px rgba(100,100,255,0.5);
+        }
+
+        .reaction-box {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 12px;
+            padding: 14px 36px;
+            margin-bottom: 28px;
+            text-align: center;
+        }
+
+        .reaction-box .formula {
+            font-size: 1.4em;
+            font-weight: bold;
+            color: #ffe082;
+            letter-spacing: 1px;
+        }
+
+        .reaction-box .color-hint {
+            font-size: 0.82em;
+            color: #b0bec5;
+            margin-top: 6px;
+        }
+
+        sub { font-size: 0.72em; }
+
+        /* ── 탭 버튼 영역 ── */
+        .tab-wrapper {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 28px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .tab-btn {
+            padding: 13px 30px;
+            border: 2px solid transparent;
+            border-radius: 30px;
+            font-size: 1.02em;
+            font-family: 'Malgun Gothic', sans-serif;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.25s;
+            letter-spacing: 0.3px;
+        }
+
+        .tab-btn.tab1 {
+            background: rgba(180, 60, 10, 0.25);
+            border-color: rgba(255, 112, 67, 0.5);
+            color: #ff8a65;
+        }
+
+        .tab-btn.tab1:hover,
+        .tab-btn.tab1.active {
+            background: rgba(180, 60, 10, 0.75);
+            border-color: #ff7043;
+            color: #ffffff;
+            box-shadow: 0 0 18px rgba(255, 112, 67, 0.55);
+            transform: translateY(-2px);
+        }
+
+        .tab-btn.tab2 {
+            background: rgba(200, 200, 200, 0.12);
+            border-color: rgba(220, 220, 220, 0.4);
+            color: #e0e0e0;
+        }
+
+        .tab-btn.tab2:hover,
+        .tab-btn.tab2.active {
+            background: rgba(200, 200, 200, 0.35);
+            border-color: #e0e0e0;
+            color: #ffffff;
+            box-shadow: 0 0 18px rgba(220, 220, 220, 0.35);
+            transform: translateY(-2px);
+        }
+
+        /* ── 실험 패널 ── */
+        .sim-panel {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            animation: fadeIn 0.4s ease;
+        }
+
+        .sim-panel.active {
+            display: flex;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .sim-card {
+            background: rgba(255,255,255,0.07);
+            border: 1.5px solid rgba(255,255,255,0.18);
+            border-radius: 18px;
+            padding: 28px 28px 22px 28px;
+            width: 320px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+
+        .sim-title {
+            font-size: 1.08em;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: #b3cfff;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        /* 밀폐 용기 */
+        .vessel-cap {
+            width: 80px;
+            height: 12px;
+            background: #9999bb;
+            border-radius: 6px 6px 0 0;
+            margin: 0 auto;
+        }
+
+        .vessel {
+            width: 220px;
+            height: 180px;
+            border: 4px solid #9999bb;
+            border-radius: 6px 6px 22px 22px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(100,100,200,0.25),
+                        inset 0 0 30px rgba(255,255,255,0.03);
+            margin-bottom: 20px;
+        }
+
+        /* 유리 반짝임 */
+        .vessel::after {
+            content: '';
+            position: absolute;
+            top: 8px; left: 10px;
+            width: 6px; height: 65px;
+            background: rgba(255,255,255,0.13);
+            border-radius: 4px;
+            pointer-events: none;
+        }
+
+        .gas-layer {
+            position: absolute;
+            inset: 0;
+            transition: background-color 2.5s ease;
+        }
+
+        /* 상태 텍스트 */
+        .status-text {
+            font-size: 0.85em;
+            color: #b0bec5;
+            min-height: 20px;
+            text-align: center;
+            line-height: 1.6;
+            margin-bottom: 4px;
+        }
+
+        /* 농도 바 */
+        .conc-bar-wrapper {
+            width: 100%;
+            margin-bottom: 6px;
+        }
+
+        .conc-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .conc-name {
+            font-size: 0.78em;
+            color: #ccc;
+            width: 76px;
+            flex-shrink: 0;
+        }
+
+        .conc-bar-bg {
+            flex: 1;
+            background: rgba(255,255,255,0.1);
+            border-radius: 8px;
+            height: 12px;
+            overflow: hidden;
+        }
+
+        .conc-bar-fill {
+            height: 100%;
+            border-radius: 8px;
+            transition: width 2.5s ease;
+        }
+
+        .bar-no2  { background: linear-gradient(90deg, #bf360c, #ff7043); }
+        .bar-n2o4 { background: linear-gradient(90deg, #9e9e9e, #e0e0e0); }
+
+        .conc-pct {
+            font-size: 0.78em;
+            color: #ccc;
+            width: 34px;
+            text-align: right;
+            flex-shrink: 0;
+        }
+
+        /* 버튼 */
+        .btn {
+            margin-top: 10px;
+            padding: 10px 26px;
+            border: none;
+            border-radius: 25px;
+            font-size: 0.97em;
+            font-family: 'Malgun Gothic', sans-serif;
+            cursor: pointer;
+            font-weight: bold;
+            width: 100%;
+            transition: transform 0.15s, box-shadow 0.15s, background 0.2s;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+        }
+
+        .btn:active:not(:disabled) { transform: translateY(0); }
+
+        .btn-start {
+            background: linear-gradient(135deg, #2e7d32, #66bb6a);
+            color: white;
+            box-shadow: 0 4px 12px rgba(46,125,50,0.4);
+        }
+
+        .btn-start:disabled {
+            background: #444;
+            color: #888;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .btn-reset {
+            background: linear-gradient(135deg, #b71c1c, #ef5350);
+            color: white;
+            box-shadow: 0 4px 12px rgba(183,28,28,0.35);
+            font-size: 0.88em;
+            padding: 8px 26px;
+        }
+
+        .btn-explain {
+            background: linear-gradient(135deg, #1565c0, #42a5f5);
+            color: white;
+            box-shadow: 0 4px 12px rgba(21,101,192,0.35);
+            font-size: 0.88em;
+            padding: 8px 26px;
+        }
+
+        /* 설명 박스 */
+        .explain-box {
+            display: none;
+            margin-top: 14px;
+            padding: 14px 16px;
+            background: rgba(255,255,255,0.09);
+            border-left: 4px solid #42a5f5;
+            border-radius: 8px;
+            font-size: 0.9em;
+            color: #e3f2fd;
+            line-height: 1.75;
+            width: 100%;
+            animation: fadeIn 0.4s ease;
+        }
+
+        .explain-box.show { display: block; }
+
+        .eq-arrow { color: #ffcc80; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<h1>⚗️ 화학 평형 시뮬레이션</h1>
+
+<!-- 반응식 -->
+<div class="reaction-box">
+    <div class="formula">
+        2 NO<sub>2</sub>(g) &nbsp;⇌&nbsp; N<sub>2</sub>O<sub>4</sub>(g)
+    </div>
+    <div class="color-hint">
+        (적갈색) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (무색)
+    </div>
+</div>
+
+<!-- 탭 선택 버튼 -->
+<div class="tab-wrapper">
+    <button class="tab-btn tab1 active" onclick="showPanel(1)">
+        🟠 NO<sub>2</sub>만 넣었을 때
+    </button>
+    <button class="tab-btn tab2" onclick="showPanel(2)">
+        ⚪ N<sub>2</sub>O<sub>4</sub>만 넣었을 때
+    </button>
+</div>
+
+<!-- ① NO2 패널 -->
+<div class="sim-panel active" id="panel1">
+    <div class="sim-card">
+        <div class="sim-title">
+            🧪 실험 ① : NO<sub>2</sub>만 넣은 경우
+        </div>
+
+        <div class="vessel-cap"></div>
+        <div class="vessel" id="vessel1">
+            <div class="gas-layer" id="gasLayer1"></div>
+        </div>
+
+        <div class="conc-bar-wrapper">
+            <div class="conc-row">
+                <div class="conc-name">NO<sub>2</sub> (적갈색)</div>
+                <div class="conc-bar-bg">
+                    <div class="conc-bar-fill bar-no2" id="no2Bar1" style="width:100%"></div>
+                </div>
+                <div class="conc-pct" id="no2Val1">100%</div>
+            </div>
+            <div class="conc-row">
+                <div class="conc-name">N<sub>2</sub>O<sub>4</sub> (무색)</div>
+                <div class="conc-bar-bg">
+                    <div class="conc-bar-fill bar-n2o4" id="n2o4Bar1" style="width:0%"></div>
+                </div>
+                <div class="conc-pct" id="n2o4Val1">0%</div>
+            </div>
+        </div>
+
+        <div class="status-text" id="status1">
+            반응 전 : NO<sub>2</sub> 가득 참 (적갈색)
+        </div>
+
+        <button class="btn btn-start"   id="startBtn1" onclick="startReaction(1)">▶ 반응 시작</button>
+        <button class="btn btn-reset"   onclick="resetSim(1)">↺ 초기화</button>
+        <button class="btn btn-explain" onclick="toggleExplain(1)" id="explainBtn1">💬 설명 보기</button>
+
+        <div class="explain-box" id="explainBox1">
+            <strong>📌 설명</strong><br>
+            NO<sub>2</sub>가 반응하여 N<sub>2</sub>O<sub>4</sub>가 생성된다.<br><br>
+            <span class="eq-arrow">2 NO<sub>2</sub>(g) → N<sub>2</sub>O<sub>4</sub>(g)</span><br><br>
+            적갈색의 NO<sub>2</sub>가 줄어들고 무색의 N<sub>2</sub>O<sub>4</sub>가 늘어나면서
+            용기 색깔이 <strong>적갈색 → 연한 노란색</strong>으로 변합니다.
+            평형 상태에서는 정반응과 역반응의 속도가 같아집니다.
+        </div>
+    </div>
+</div>
+
+<!-- ② N2O4 패널 -->
+<div class="sim-panel" id="panel2">
+    <div class="sim-card">
+        <div class="sim-title">
+            🧪 실험 ② : N<sub>2</sub>O<sub>4</sub>만 넣은 경우
+        </div>
+
+        <div class="vessel-cap"></div>
+        <div class="vessel" id="vessel2">
+            <div class="gas-layer" id="gasLayer2"></div>
+        </div>
+
+        <div class="conc-bar-wrapper">
+            <div class="conc-row">
+                <div class="conc-name">NO<sub>2</sub> (적갈색)</div>
+                <div class="conc-bar-bg">
+                    <div class="conc-bar-fill bar-no2" id="no2Bar2" style="width:0%"></div>
+                </div>
+                <div class="conc-pct" id="no2Val2">0%</div>
+            </div>
+            <div class="conc-row">
+                <div class="conc-name">N<sub>2</sub>O<sub>4</sub> (무색)</div>
+                <div class="conc-bar-bg">
+                    <div class="conc-bar-fill bar-n2o4" id="n2o4Bar2" style="width:100%"></div>
+                </div>
+                <div class="conc-pct" id="n2o4Val2">100%</div>
+            </div>
+        </div>
+
+        <div class="status-text" id="status2">
+            반응 전 : N<sub>2</sub>O<sub>4</sub> 가득 참 (무색)
+        </div>
+
+        <button class="btn btn-start"   id="startBtn2" onclick="startReaction(2)">▶ 반응 시작</button>
+        <button class="btn btn-reset"   onclick="resetSim(2)">↺ 초기화</button>
+        <button class="btn btn-explain" onclick="toggleExplain(2)" id="explainBtn2">💬 설명 보기</button>
+
+        <div class="explain-box" id="explainBox2">
+            <strong>📌 설명</strong><br>
+            N<sub>2</sub>O<sub>4</sub>가 분해되어 NO<sub>2</sub>가 생성된다.<br><br>
+            <span class="eq-arrow">N<sub>2</sub>O<sub>4</sub>(g) → 2 NO<sub>2</sub>(g)</span><br><br>
+            무색의 N<sub>2</sub>O<sub>4</sub>가 줄어들고 적갈색의 NO<sub>2</sub>가 늘어나면서
+            용기 색깔이 <strong>무색 → 연한 노란색</strong>으로 변합니다.
+            평형 상태에서는 정반응과 역반응의 속도가 같아집니다.
+        </div>
+    </div>
+</div>
+
+<script>
+    // =============================================
+    //  색상 정의
+    // =============================================
+    const COLOR = {
+        NO2 : 'rgba(160, 40,  5, 0.80)',
+        EQ  : 'rgba(210, 170, 50, 0.55)',
+        N2O4: 'rgba(255, 255, 255, 0.0)'
+    };
+
+    const initData = {
+        1: { no2: 100, n2o4: 0,   color: COLOR.NO2,  reacted: false },
+        2: { no2: 0,   n2o4: 100, color: COLOR.N2O4, reacted: false }
+    };
+
+    let simState = {
+        1: { ...initData[1] },
+        2: { ...initData[2] }
+    };
+
+    // =============================================
+    //  탭 전환
+    // =============================================
+    function showPanel(id) {
+        // 패널 전환
+        document.querySelectorAll('.sim-panel').forEach(p => p.classList.remove('active'));
+        document.getElementById('panel' + id).classList.add('active');
+
+        // 탭 버튼 활성화
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-btn')[id - 1].classList.add('active');
+    }
+
+    // =============================================
+    //  반응 시작
+    // =============================================
+    function startReaction(id) {
+        if (simState[id].reacted) return;
+        simState[id].reacted = true;
+
+        const btn    = document.getElementById('startBtn' + id);
+        const status = document.getElementById('status'   + id);
+        const gas    = document.getElementById('gasLayer' + id);
+
+        btn.disabled    = true;
+        btn.textContent = '⏳ 반응 중...';
+        status.innerHTML = '⚡ 반응 진행 중...';
+
+        setTimeout(() => {
+            gas.style.backgroundColor = COLOR.EQ;
+            updateBars(id, 40, 60);
+        }, 300);
+
+        setTimeout(() => {
+            btn.textContent  = '✅ 평형 도달';
+            status.innerHTML = '⚖️ 화학 평형 도달 (연한 노란색)';
+        }, 3000);
+    }
+
+    // =============================================
+    //  농도 바 업데이트
+    // =============================================
+    function updateBars(id, no2Pct, n2o4Pct) {
+        document.getElementById('no2Bar'  + id).style.width = no2Pct  + '%';
+        document.getElementById('n2o4Bar' + id).style.width = n2o4Pct + '%';
+        document.getElementById('no2Val'  + id).textContent = no2Pct  + '%';
+        document.getElementById('n2o4Val' + id).textContent = n2o4Pct + '%';
+    }
+
+    // =============================================
+    //  초기화
+    // =============================================
+    function resetSim(id) {
+        simState[id] = { ...initData[id] };
+
+        const gas = document.getElementById('gasLayer' + id);
+        gas.style.transition      = 'none';
+        gas.style.backgroundColor = initData[id].color;
+        setTimeout(() => { gas.style.transition = 'background-color 2.5s ease'; }, 50);
+
+        const btn = document.getElementById('startBtn' + id);
+        btn.disabled    = false;
+        btn.textContent = '▶ 반응 시작';
+
+        const status = document.getElementById('status' + id);
+        if (id === 1) {
+            updateBars(1, 100, 0);
+            status.innerHTML = '반응 전 : NO<sub>2</sub> 가득 참 (적갈색)';
+        } else {
+            updateBars(2, 0, 100);
+            status.innerHTML = '반응 전 : N<sub>2</sub>O<sub>4</sub> 가득 참 (무색)';
+        }
+
+        const box = document.getElementById('explainBox' + id);
+        box.classList.remove('show');
+        document.getElementById('explainBtn' + id).textContent = '💬 설명 보기';
+    }
+
+    // =============================================
+    //  설명 토글
+    // =============================================
+    function toggleExplain(id) {
+        const box = document.getElementById('explainBox' + id);
+        const btn = document.getElementById('explainBtn' + id);
+        if (box.classList.toggle('show')) {
+            btn.textContent = '💬 설명 닫기';
+        } else {
+            btn.textContent = '💬 설명 보기';
+        }
+    }
+
+    // =============================================
+    //  초기 색 적용
+    // =============================================
+    window.onload = () => {
+        [1, 2].forEach(id => {
+            const gas = document.getElementById('gasLayer' + id);
+            gas.style.transition      = 'none';
+            gas.style.backgroundColor = initData[id].color;
+            setTimeout(() => {
+                gas.style.transition = 'background-color 2.5s ease';
+            }, 100);
+        });
+    };
+</script>
+
+</body>
+</html>
